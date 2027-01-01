@@ -1,0 +1,7 @@
+.venv/
+models/
+projects/
+settings.json
+__pycache__/
+asr/target/
+asr/Cargo.lock

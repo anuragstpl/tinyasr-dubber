@@ -1,0 +1,7 @@
+anthropic>=2.25,<3
+sherpa-onnx>=2.0.4,<3
+fastapi
+uvicorn
+httpx
+numpy
+pydantic>=2

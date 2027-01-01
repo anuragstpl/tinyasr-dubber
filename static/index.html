@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dubber</title>
+<style>
+:root { color-scheme: light dark;
+  --bg: light-dark(#f4f5f2, #171a19); --card: light-dark(#fff, #202423); --ink: light-dark(#1d2422, #e8ece9);
+  --soft: light-dark(#5d6864, #9ba7a2); --line: light-dark(#d9deda, #363d3a); --accent: light-dark(#0b6b57, #58c9ab);
+  --on: light-dark(#fff, #0c211b); --bad: light-dark(#a8321f, #ff9d8a); --warn: light-dark(#8a5a00, #f0bf62); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, "Nirmala UI", sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 20px 16px 60px; }
+header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 20px; }
+h1 { font-size: 22px; margin: 0 auto 0 0; }
+h2 { font-size: 17px; margin: 0 0 12px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+label { display: block; font-size: 13px; color: var(--soft); }
+input, select, textarea, button { font: inherit; color: inherit; }
+input:not([type=checkbox]):not([type=file]), select, textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; }
+textarea { resize: vertical; }
+button, .button { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; cursor: pointer; text-decoration: none; color: inherit; display: inline-block; }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.soft { color: var(--soft); font-size: 13px; }
+.bad { color: var(--bad); } .warn { color: var(--warn); font-size: 13px; }
+#drop { border: 2px dashed var(--line); text-align: center; padding: 36px 18px; }
+#drop.over { border-color: var(--accent); }
+progress { width: 100%; accent-color: var(--accent); }
+.videos { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-bottom: 14px; }
+video { width: 100%; max-height: 360px; background: #000; border-radius: 8px; display: block; }
+.char { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+.line { display: grid; grid-template-columns: 62px 1fr 1.3fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.line .who { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+.time { background: none; border: 0; padding: 0; color: var(--accent); font-variant-numeric: tabular-nums; text-align: left; align-self: start; }
+.voice { display: flex; gap: 6px; } .voice button { padding: 6px 10px; }
+@media (max-width: 720px) { .line { grid-template-columns: 1fr; } }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Dubber</h1>
+    <select id="projects" aria-label="Open a project" style="width:auto;max-width:320px"></select>
+    <button id="openSettings">API keys</button>
+  </header>
+  <p id="error" class="bad" role="alert" hidden></p>
+
+  <section id="settings" hidden>
+    <h2>API keys</h2>
+    <div class="grid">
+      <label>Anthropic (characters, emotion, translation) <span id="s_ANTHROPIC_API_KEY"></span>
+        <input type="password" id="ANTHROPIC_API_KEY" autocomplete="off"></label>
+      <label>ElevenLabs (voices) <span id="s_ELEVENLABS_API_KEY"></span>
+        <input type="password" id="ELEVENLABS_API_KEY" autocomplete="off"></label>
+    </div>
+    <div class="row"><button id="saveSettings" class="main">Save keys</button>
+      <span class="soft">Saved unencrypted in settings.json on this computer. Leave a box empty to keep its current key.</span></div>
+  </section>
+
+  <section id="drop">
+    <h2>Choose a video to dub</h2>
+    <p class="soft">Drop it here, or pick a file. Works best with clips of a few minutes.</p>
+    <input type="file" id="file" accept="video/*,.mkv" aria-label="Video file">
+    <div id="up" hidden><progress id="upbar" max="100"></progress></div>
+  </section>
+
+  <div id="project" hidden>
+    <section>
+      <h2 id="name"></h2>
+      <div class="videos">
+        <div><div class="soft">Original</div><video id="src" controls preload="metadata"></video></div>
+        <div id="outbox" hidden><div class="soft">Dubbed</div><video id="out" controls preload="metadata"></video></div>
+      </div>
+      <div id="busy" hidden><div id="step"></div><progress id="bar" max="100"></progress></div>
+      <a id="download" class="button" hidden>Download dubbed video</a>
+    </section>
+
+    <section>
+      <h2>1. Transcribe and translate</h2>
+      <div class="grid">
+        <label>Language spoken in the video <select id="source"></select></label>
+        <label>Dub into <select id="target"></select></label>
+        <label>Number of speakers <input id="speakers" type="number" min="0" max="20" value="0"><span class="soft">0 = work it out</span></label>
+      </div>
+      <label>Notes for Claude (optional) <textarea id="notes" rows="2" maxlength="4000" placeholder="Character names, relationships, tone, words to leave in English"></textarea></label>
+      <p class="soft">The transcript and up to 40 still frames are sent to Anthropic.</p>
+      <button id="analyze" class="main">Transcribe and translate</button>
+    </section>
+
+    <section id="script" hidden>
+      <h2>2. Check characters and lines</h2>
+      <div id="chars" class="grid"></div>
+      <div id="lines"></div>
+    </section>
+
+    <section id="make" hidden>
+      <h2>3. Create the dubbed video</h2>
+      <label class="row" style="color:inherit"><input type="checkbox" id="keep" checked> Keep original laughs, gasps and songs between lines</label>
+      <p class="soft" id="cost"></p>
+      <button id="dub" class="main">Create dubbed video</button>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+let P = null, voices = [], opts, timer, saving = Promise.resolve(), saveTimer;
+const names = new Intl.DisplayNames(["en"], { type: "language" });
+const langName = c => { const b = c.split(/[-_]/)[0]; let n = b; try { n = names.of(b); } catch {} return b === c ? n : `${n} (${c})`; };
+const fail = e => { $("error").textContent = e ? (e.message || e) : ""; $("error").hidden = !e; if (e) $("error").scrollIntoView({ block: "nearest" }); };
+
+async function api(path, method = "GET", body) {
+  const r = await fetch("/api/" + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) })
+    .catch(() => { throw new Error("The app isn't responding. Check that it is still running."); });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "The request was not accepted.");
+  return d;
+}
+const guard = f => async (...a) => { try { fail(); await f(...a); } catch (e) { fail(e); } };
+
+function showKeys() {
+  for (const [k, has] of Object.entries(opts.keys))
+    $("s_" + k).textContent = opts.from_env.includes(k) ? "(set by environment variable)" : has ? "(saved)" : "(not set)";
+}
+async function loadVoices() { voices = opts.keys.ELEVENLABS_API_KEY ? await api("voices") : []; }
+
+async function listProjects() {
+  const ps = await api("projects");
+  $("projects").replaceChildren(el("option", { value: "", textContent: "New video" }), ...ps.map(p => el("option", { value: p.id, textContent: p.name })));
+  $("projects").value = P ? P.id : "";
+}
+
+function upload(file) {
+  fail(); $("up").hidden = false; $("file").disabled = true;
+  const x = new XMLHttpRequest();
+  x.open("PUT", "/api/projects?name=" + encodeURIComponent(file.name));
+  x.upload.onprogress = e => { if (e.lengthComputable) $("upbar").value = 100 * e.loaded / e.total; };
+  x.onloadend = guard(async () => {
+    $("up").hidden = true; $("file").disabled = false; $("file").value = "";
+    let d = {}; try { d = JSON.parse(x.responseText); } catch {}
+    if (x.status !== 200) throw new Error(d.detail || "The upload failed.");
+    await open(d.id);
+  });
+  x.send(file);
+}
+
+async function open(id) {
+  clearTimeout(timer);
+  P = id ? await api("projects/" + id) : null;
+  $("drop").hidden = !!P; $("project").hidden = !P;
+  await listProjects();
+  if (!P) return;
+  $("name").textContent = P.name;
+  $("src").src = `/api/projects/${id}/source`;
+  $("source").value = P.source_lang ? P.model + "|" + P.source_lang : "en-ru-uk|en";
+  $("target").value = P.target_lang || "hi";
+  $("speakers").value = P.speakers || 0; $("notes").value = P.notes || "";
+  render();
+}
+
+function render() {
+  const busy = ["queued", "running"].includes(P.status);
+  $("busy").hidden = !busy; $("step").textContent = P.step; $("bar").value = P.progress;
+  for (const b of ["analyze", "dub"]) $(b).disabled = busy;
+  fail(P.status === "error" ? P.error : null);
+  const has = P.lines.length > 0;
+  $("script").hidden = $("make").hidden = !has || busy;
+  $("outbox").hidden = $("download").hidden = !P.output || busy;
+  if (P.output && !busy) {
+    $("out").src = `/api/projects/${P.id}/output?v=${Date.now()}`;
+    $("download").href = `/api/projects/${P.id}/output?download=true`;
+  }
+  if (has && !busy) { renderChars(); renderLines(); cost(); }
+  clearTimeout(timer);
+  if (busy) { const id = P.id; timer = setTimeout(guard(async () => { const p = await api("projects/" + id); if (P && P.id === id) { P = p; render(); } }), 1000); }
+}
+
+function changed() { cost(); clearTimeout(saveTimer); saveTimer = setTimeout(guard(save), 600); }
+function save() {
+  clearTimeout(saveTimer);
+  const id = P.id, body = { characters: P.characters.map(({ id, name, voice }) => ({ id, name, voice })),
+    lines: P.lines.map(({ id, character, delivery, translation }) => ({ id, character, delivery, translation })) };
+  return saving = saving.catch(() => {}).then(() => api(`projects/${id}/script`, "POST", body));
+}
+function cost() {
+  const n = P.lines.reduce((s, l) => s + l.translation.length + l.delivery.length + 3, 0);
+  $("cost").textContent = `About ${n.toLocaleString()} characters of speech on ElevenLabs. Lines you haven't changed since the last run are reused, not charged again.`;
+}
+
+function renderChars() {
+  let sample;
+  $("chars").replaceChildren(...P.characters.map(c => {
+    const name = el("input", { value: c.name, maxLength: 100, ariaLabel: "Character name", oninput: () => { c.name = name.value; changed(); },
+      onchange: () => renderLines() });
+    const pick = el("select", { ariaLabel: "Voice for " + c.name, onchange: () => { c.voice = pick.value; changed(); } },
+      el("option", { value: "", textContent: voices.length ? "Choose a voice" : "Add an ElevenLabs key to list voices" }),
+      ...voices.map(v => el("option", { value: v.id, textContent: [v.name, v.gender, v.age, v.accent].filter(Boolean).join(", ").replaceAll("_", " ") })));
+    if (c.voice && !voices.some(v => v.id === c.voice)) pick.append(el("option", { value: c.voice, textContent: "Saved voice" }));
+    pick.value = c.voice;
+    const play = el("button", { textContent: "Listen", onclick: () => {
+      const v = voices.find(v => v.id === pick.value); sample?.pause();
+      if (v?.preview) { sample = new Audio(v.preview); sample.play().catch(() => fail("This voice has no playable sample.")); } } });
+    return el("div", { className: "char" }, name, el("p", { className: "soft", textContent: `${c.gender}, ${c.age.replace("_", " ")}. ${c.description}` }),
+      el("div", { className: "voice" }, pick, play));
+  }));
+}
+
+function renderLines() {
+  const t = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+  $("lines").replaceChildren(...P.lines.map(l => {
+    const tr = el("textarea", { value: l.translation, rows: 2, maxLength: 3000, ariaLabel: "Translation", oninput: () => { l.translation = tr.value; changed(); } });
+    const who = el("select", { ariaLabel: "Character", onchange: () => { l.character = who.value; changed(); } },
+      ...P.characters.map(c => el("option", { value: c.id, textContent: c.name })));
+    who.value = l.character;
+    const how = el("input", { value: l.delivery, maxLength: 100, ariaLabel: "Emotion and delivery", oninput: () => { l.delivery = how.value; changed(); } });
+    const right = el("div", {}, tr, el("div", { className: "who" }, who, how));
+    if (l.fit?.over > 0.15) right.append(el("div", { className: "warn", textContent: `Runs ${l.fit.over} s too long even when sped up. Shorten the translation.` }));
+    else if (l.fit?.tempo > 1.15) right.append(el("div", { className: "soft", textContent: `Sped up ${l.fit.tempo}× to fit.` }));
+    return el("div", { className: "line" },
+      el("button", { className: "time", textContent: t(l.start), title: "Play the original from here", onclick: () => { $("src").currentTime = l.start; $("src").play(); } }),
+      el("div", { textContent: l.text }), right);
+  }));
+}
+
+$("openSettings").onclick = () => $("settings").hidden = !$("settings").hidden;
+$("saveSettings").onclick = guard(async () => {
+  const b = {}; for (const k of Object.keys(opts.keys)) b[k] = $(k).value;
+  opts = await api("settings", "POST", b);
+  for (const k of Object.keys(opts.keys)) $(k).value = "";
+  showKeys(); await loadVoices(); $("settings").hidden = true; if (P) render();
+});
+$("projects").onchange = guard(async () => { const id = $("projects").value; if (P?.lines.length && !["queued", "running"].includes(P.status)) await save(); await open(id); });
+$("file").onchange = () => $("file").files[0] && upload($("file").files[0]);
+for (const t of ["dragover", "dragleave", "drop"]) $("drop").addEventListener(t, e => {
+  e.preventDefault(); $("drop").classList.toggle("over", t === "dragover");
+  if (t === "drop" && e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); });
+$("analyze").onclick = guard(async () => {
+  if (P.lines.length && !confirm("This replaces the current characters and lines, including your edits. Continue?")) return;
+  clearTimeout(saveTimer);
+  const [model, source_lang] = $("source").value.split("|");
+  P = await api(`projects/${P.id}/analyze`, "POST", { model, source_lang, target_lang: $("target").value, speakers: +$("speakers").value || 0, notes: $("notes").value });
+  render();
+});
+$("dub").onclick = guard(async () => { await save(); P = await api(`projects/${P.id}/dub`, "POST", { keep_sounds: $("keep").checked }); render(); });
+
+guard(async () => {
+  opts = await api("options");
+  const src = opts.asr.flatMap(m => m.langs.map(c => [m.model + "|" + c, langName(c)])).sort((a, b) => a[1].localeCompare(b[1]));
+  $("source").append(...src.map(([value, textContent]) => el("option", { value, textContent })));
+  $("target").append(...Object.entries(opts.targets).map(([value, textContent]) => el("option", { value, textContent })));
+  showKeys(); $("settings").hidden = Object.values(opts.keys).every(Boolean);
+  await listProjects();
+  await loadVoices();
+})();
+</script>
+</body>
+</html>
