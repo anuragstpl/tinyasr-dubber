@@ -20,7 +20,7 @@ def _check(r: httpx.Response) -> None:
         d = None
     code = d.get("code", "") if isinstance(d, dict) else ""
     msg = d.get("message", "") if isinstance(d, dict) else str(d or r.text[:300])
-    hint = {401: "The ElevenLabs API key was rejected or lacks a permission. Check it under API keys.",
+    hint = {401: "The ElevenLabs API key was rejected or lacks a permission. Check it under Settings.",
             402: "ElevenLabs needs more credits or a higher plan for this.",
             403: "Your ElevenLabs plan can't use this voice or feature. Pick another voice.",
             429: "ElevenLabs is rate limiting. Wait a little and try again."}.get(r.status_code, "ElevenLabs error.")
@@ -29,7 +29,7 @@ def _check(r: httpx.Response) -> None:
 
 def _request(method: str, path: str, key: str | None, **kw) -> httpx.Response:
     if not key:
-        raise TTSError("No ElevenLabs API key found. Add one under API keys.")
+        raise TTSError("No ElevenLabs API key found. Add one under Settings.")
     for attempt in range(5):
         try:
             r = httpx.request(method, API + path, headers={"xi-api-key": key}, timeout=180, **kw)

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import director, media, speech, tts
+from . import director, media, offline, speech, tts
 from .media import RATE
 
 ROOT = speech.APP / "projects"
@@ -105,10 +105,29 @@ def start(pid: str, job, **params) -> dict:
     return p
 
 
-def analyze(pid: str, model: str, source_lang: str, target_lang: str, speakers: int, notes: str) -> None:
+def available(engine: str) -> list[dict]:
+    """The voices to choose from; none without an ElevenLabs key."""
+    if engine != "elevenlabs":
+        return offline.voices(engine)
+    return tts.voices(key("ELEVENLABS_API_KEY")) if key("ELEVENLABS_API_KEY") else []
+
+
+def recast(pid: str, engine: str) -> dict:
+    """Switch the project to another voice service and choose new voices."""
+    p = load(pid)
+    chosen = tts.cast(p["characters"], available(engine), p.get("target_lang", ""))
+    with _lock:
+        p = load(pid)
+        for c in p["characters"]:
+            c["voice"] = chosen.get(c["id"], "")
+        return update(pid, engine=engine, characters=p["characters"])
+
+
+def analyze(pid: str, model: str, source_lang: str, target_lang: str, speakers: int, notes: str,
+            translator: str = "claude", engine: str = "elevenlabs") -> None:
     d = folder(pid)
     p = update(pid, step="Reading the audio", model=model, source_lang=source_lang, target_lang=target_lang,
-               speakers=speakers, notes=notes)
+               speakers=speakers, notes=notes, translator=translator, engine=engine)
     src = d / p["source"]
     vocals_f, rest_f = d / "vocals.wav", d / "background.wav"
     if not rest_f.exists():  # written last
@@ -134,6 +153,24 @@ def analyze(pid: str, model: str, source_lang: str, target_lang: str, speakers: 
         write_json(turns_f, speech.diarize(media.read_audio(vocals_f, 16000, 1)[0], speakers))
     lines = speech.to_lines(words, json.loads(turns_f.read_text(encoding="utf8")))
 
+    if translator == "gemma":
+        lines, characters = offline.cast_by_voice(lines, media.read_audio(vocals_f, 16000, 1)[0])
+        for l, e in zip(lines, slots(lines, p["info"]["duration"])):
+            l["seconds"] = round(e - l["start"], 1)
+        update(pid, step="Gemma is translating on your Mac", progress=65)
+        source_name = next((n for c, n in TARGETS.items() if c == source_lang), source_lang)
+        offline.translate(lines, characters, source_name, TARGETS[target_lang], target_lang, notes, key("OFFLINE_HOST") or "",
+                          lambda f: update(pid, progress=65 + int(28 * f)))
+        for l in lines:
+            del l["seconds"]
+    else:
+        lines, characters = _claude(pid, p, src, lines, source_lang, target_lang, notes)
+    update(pid, step="Choosing voices", progress=95, characters=[c | {"voice": ""} for c in characters], lines=lines, output=None)
+    recast(pid, engine)
+    update(pid, status="ready", step="", progress=100)
+
+
+def _claude(pid: str, p: dict, src: Path, lines: list[dict], source_lang: str, target_lang: str, notes: str) -> tuple[list, list]:
     update(pid, step="Claude is identifying characters and translating", progress=65)
     picks = sorted({round(i) for i in np.linspace(0, len(lines) - 1, min(MAX_FRAMES, len(lines)))})
     frames = {i: media.frame_jpeg(src, (lines[i]["start"] + lines[i]["end"]) / 2) for i in picks}
@@ -148,13 +185,7 @@ def analyze(pid: str, model: str, source_lang: str, target_lang: str, speakers: 
         t = told[l["id"]]
         l |= {"character": t.character_id, "delivery": t.delivery, "translation": t.translation}
     used = {l["character"] for l in lines}
-    characters = [c.model_dump() | {"voice": ""} for c in script.characters if c.id in used]
-    update(pid, step="Choosing voices", progress=95, characters=characters, lines=lines, output=None)
-    if key("ELEVENLABS_API_KEY"):
-        voices = tts.cast(characters, tts.voices(key("ELEVENLABS_API_KEY")), target_lang)
-        for c in characters:
-            c["voice"] = voices.get(c["id"], "")
-    update(pid, status="ready", step="", progress=100, characters=characters)
+    return lines, [c.model_dump() for c in script.characters if c.id in used]
 
 
 def slots(lines: list[dict], duration: float) -> list[float]:
@@ -181,17 +212,22 @@ def dub(pid: str, keep_sounds: bool) -> None:
         raise tts.TTSError("Choose a voice for: " + ", ".join(missing))
     if not lines:
         raise tts.TTSError("There are no lines to speak.")
+    engine, lang = p.get("engine", "elevenlabs"), p["target_lang"]
+    if engine != "elevenlabs" and lang not in offline.ENGINES[engine]["langs"]:
+        raise tts.TTSError(f"{offline.ENGINES[engine]['name']} doesn't speak {TARGETS[lang]}. Choose other voices.")
+    speaker = offline.Speaker(engine, key("OFFLINE_HOST") or "") if engine != "elevenlabs" else None
     clips = d / "clips"
     clips.mkdir(exist_ok=True)
     k, done = key("ELEVENLABS_API_KEY"), 0
 
     def clip(l: dict) -> Path:
         nonlocal done
+        v = voice[l["character"]]
         text = tts.script_text(l["translation"], l["delivery"])
-        h = hashlib.sha256(json.dumps([tts.MODEL, p["target_lang"], voice[l["character"]], text]).encode()).hexdigest()[:20]
-        f = clips / f"{h}.mp3"  # unchanged lines are reused, so editing one line pays for one line
+        h = hashlib.sha256(json.dumps([engine if speaker else tts.MODEL, lang, v, text]).encode()).hexdigest()[:20]
+        f = clips / f"{h}.{'wav' if speaker else 'mp3'}"  # unchanged lines are reused, so editing one line pays for one line
         if not f.exists():
-            audio = tts.speak(text, voice[l["character"]], p["target_lang"], k)
+            audio = speaker.say(l["translation"].strip(), v, lang, l["delivery"]) if speaker else tts.speak(text, v, lang, k)
             tmp = f.with_name(f"{h}.{l['id']}.part")
             tmp.write_bytes(audio)
             try:  # a broken clip must not be reused on the next run
@@ -200,7 +236,7 @@ def dub(pid: str, keep_sounds: bool) -> None:
                 ok = False
             if not ok:
                 tmp.unlink()
-                raise tts.TTSError(f"ElevenLabs returned no usable audio for: {l['translation'][:60]}")
+                raise tts.TTSError(f"{offline.ENGINES[engine]['name'] if speaker else 'ElevenLabs'} returned no usable audio for: {l['translation'][:60]}")
             tmp.replace(f)
         with _lock:
             done += 1
@@ -214,6 +250,9 @@ def dub(pid: str, keep_sounds: bool) -> None:
         except BaseException:
             pool.shutdown(cancel_futures=True)
             raise
+        finally:
+            if speaker:
+                speaker.close()
 
     update(pid, step="Fitting and mixing", progress=75)
     vocals, rest = media.read_audio(d / "vocals.wav"), media.read_audio(d / "background.wav")

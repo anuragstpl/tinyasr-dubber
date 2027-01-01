@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talk - Dubber</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+.cols { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; align-items: start; }
+#chat { height: 46vh; min-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.say { max-width: 80%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; overflow-wrap: anywhere; }
+.say.me { align-self: flex-end; background: var(--bg); } .say.cut { opacity: .6; } .say p { margin: 0; }
+#hearing { color: var(--soft); min-height: 1.5em; margin: 0 0 10px; }
+#typed { flex: 1; } #facts { list-style: none; margin: 0 0 12px; padding: 0; }
+#facts li { display: flex; gap: 8px; justify-content: space-between; align-items: start; border-top: 1px solid var(--line); padding: 7px 0; }
+#facts button { padding: 1px 8px; }
+@media (max-width: 820px) { .cols { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Dubber</h1>
+    <nav aria-label="Pages"><a href="/">Dub a video</a><a href="/live">Live translation</a><a href="/talk" aria-current="page">Talk</a></nav>
+  </header>
+  <p id="error" class="bad" role="alert" hidden></p>
+  <section>
+    <div class="grid" id="choices">
+      <label>Character <select id="who"></select></label>
+      <label>You speak <select id="source"></select></label>
+      <label>Answers in <select id="target"></select></label>
+      <label>Model <select id="llm"></select></label>
+    </div>
+    <div class="row">
+      <button id="go" class="main">Start</button>
+      <label class="row" style="gap:6px"><input type="checkbox" id="aloud" checked> Speak the answers</label>
+      <div id="level" aria-hidden="true" hidden><i></i></div>
+      <span id="state" class="soft" role="status"></span>
+    </div>
+  </section>
+  <div class="cols">
+    <section>
+      <div id="chat" role="log" aria-label="Conversation" tabindex="0"></div>
+      <p id="hearing"></p>
+      <form id="write" class="row"><input id="typed" maxlength="2000" autocomplete="off" aria-label="Type a message" placeholder="Press Start, then speak or type" disabled>
+        <button id="send" disabled>Send</button></form>
+      <p class="soft">Use headphones, and talk over the character to interrupt. Conversations stay on this computer. It's an AI: it makes mistakes and can't look things up.</p>
+    </section>
+    <div>
+      <section>
+        <h2 id="roleTitle">Character</h2>
+        <form id="role">
+          <label>Name <input id="name" maxlength="60" required></label>
+          <label style="margin-top:8px">Voice <select id="voice"></select></label>
+          <label style="margin:8px 0 12px">Who they are and the scene <textarea id="persona" rows="7" maxlength="2000" required></textarea></label>
+          <div class="row"><button id="saveRole">Save</button><button type="button" id="newRole">New character</button><button type="button" id="delRole">Delete</button></div>
+        </form>
+      </section>
+      <section>
+        <h2>What they remember</h2>
+        <ul id="facts"></ul>
+        <button id="forget">Forget everything</button>
+      </section>
+    </div>
+  </div>
+</main>
+<script src="/voice.js"></script>
+<script>
+const $ = i => document.getElementById(i);
+let ws, chars = [], c = null, on = false, armed = null;
+const fail = t => { $("error").textContent = t; $("error").hidden = !t; };
+
+async function api(path, body, method = "POST") {
+  const r = await fetch(path, body === undefined && method === "POST" ? {} : { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) throw Error(typeof d.detail === "string" ? d.detail : "Fill in a name and a description.");
+  return d;
+}
+const attempt = f => async e => { e?.preventDefault?.(); fail(""); try { await f(e); } catch (x) { fail(x.message); } };
+
+/** A destructive button asks once more by changing its own text. */
+function twice(button, question, f) {
+  const text = button.textContent;
+  button.onclick = attempt(async () => {
+    if (armed !== button) { armed = button; button.textContent = question; setTimeout(() => { if (armed === button) armed = null; button.textContent = text; }, 4000); return; }
+    armed = null; button.textContent = text; await f();
+  });
+}
+
+function bubble(text, me, id, note = "") {
+  const key = (me ? "u" : "a") + id;
+  let b = id && $(key);
+  if (!b) {
+    b = document.createElement("div"); b.className = "say" + (me ? " me" : ""); if (id) b.id = key;
+    b.append(document.createElement("p"), Object.assign(document.createElement("span"), { className: "soft" }));
+    $("chat").append(b);
+  }
+  if (text !== null) b.firstChild.textContent = text;
+  if (note) b.lastChild.textContent = note;
+  $("chat").scrollTop = $("chat").scrollHeight;
+  return b;
+}
+
+function facts() {
+  $("facts").replaceChildren(...(c?.facts ?? []).map((f, i) => {
+    const li = document.createElement("li"), x = Object.assign(document.createElement("button"), { textContent: "Forget", disabled: on });
+    x.setAttribute("aria-label", "Forget: " + f);
+    x.onclick = attempt(async () => { update(await api(`/api/characters/${c.id}/memory`, { facts: c.facts.filter((_, j) => j !== i) })); facts(); });
+    li.append(f, x); return li;
+  }));
+  if (!c?.facts.length) $("facts").append(Object.assign(document.createElement("li"), { className: "soft", textContent: "Nothing yet. Things you say about yourself appear here after a conversation." }));
+}
+function update(n) { chars = chars.map(x => x.id === n.id ? n : x); c = n; }
+
+function show() {
+  $("who").replaceChildren(...chars.map(x => new Option(x.name, x.id)));
+  if (c) $("who").value = c.id;
+  $("roleTitle").textContent = c ? "Character" : "New character";
+  $("name").value = c?.name ?? ""; $("persona").value = c?.persona ?? ""; $("voice").value = c?.voice ?? "nina";
+  $("delRole").hidden = !c; $("forget").disabled = on || !c;
+  $("chat").replaceChildren();
+  for (const m of c?.messages.slice(-60) ?? []) bubble(m.content, m.role === "user");
+  facts(); busy(on, $("state").textContent);
+}
+
+function busy(now, text) {
+  on = now; $("state").textContent = text;
+  $("go").textContent = on ? "Stop" : "Start";
+  if (!on) $("go").disabled = !c;
+  $("level").hidden = !(on && voice.ear);
+  for (const e of document.querySelectorAll("#choices select, #aloud, #role input, #role select, #role textarea, #role button, #forget, #facts button")) e.disabled = on;
+}
+
+async function end(text = "") {
+  voice.close();
+  $("typed").disabled = $("send").disabled = true; $("hearing").textContent = "";
+  busy(false, text);
+  try { const id = c.id; chars = await api("/api/characters"); c = chars.find(x => x.id === id) ?? chars[0]; show(); } catch {}
+}
+
+async function start() {
+  fail(""); $("go").disabled = true;
+  const problem = await voice.open();
+  busy(true, "Loading the models on your Mac. This can take up to 30 seconds.");
+  const [model, source] = $("source").value.split("|");
+  let failed = false, ready = false;
+  ws = new WebSocket(`ws://${location.host}/api/talk`); ws.binaryType = "arraybuffer";
+  ws.onopen = () => ws.send(JSON.stringify({ character: c.id, model, source, target: $("target").value, aloud: $("aloud").checked, llm: $("llm").value }));
+  ws.onclose = () => { if (!failed && !ready) fail("The connection to the app was lost. Check that it is still running."); end(ready && !failed ? "Stopped." : ""); };
+  ws.onmessage = async ({ data }) => {
+    if (data instanceof ArrayBuffer) return voice.play(data);
+    const m = JSON.parse(data);
+    if (m.type === "error") { failed = true; fail(m.text); }
+    else if (m.type === "ready") {
+      ready = true;
+      if (voice.mic) await voice.listen(ws, $("level").firstElementChild);
+      else fail(problem.replace("then press Start again", "or type instead"));
+      busy(true, voice.mic ? "Listening. Speak or type." : "Type a message.");
+      $("go").disabled = $("typed").disabled = $("send").disabled = false; $("typed").focus();
+    }
+    else if (m.type === "hearing") $("hearing").textContent = m.text;
+    else if (m.type === "heard") bubble(m.text, true, "n" + m.id);
+    else if (m.type === "answer") { voice.last = bubble(m.text, false, "n" + m.id); }
+    else if (m.type === "delay") { if ($("an" + m.id)) bubble(null, false, "n" + m.id, m.seconds.toFixed(1) + " s"); }
+    else if (m.type === "hush") { voice.hush(); voice.last?.classList.add("cut"); }
+    else if (m.type === "remembering") $("state").textContent = "Saving what to remember.";
+    else if (m.type === "memory") { c.facts = m.facts; facts(); }
+  };
+}
+
+$("go").onclick = () => {
+  if (!on) return start();
+  voice.mute(); voice.hush(); $("go").disabled = $("typed").disabled = $("send").disabled = true; $("state").textContent = "Stopping.";
+  ws.send("stop");
+};
+$("write").onsubmit = e => {
+  e.preventDefault(); const t = $("typed").value.trim();
+  if (t && ws?.readyState === 1) { ws.send(JSON.stringify({ say: t })); $("typed").value = ""; }
+};
+$("who").onchange = () => { c = chars.find(x => x.id === $("who").value); localStorage.setItem("talkWho", c.id); fail(""); show(); };
+$("newRole").onclick = () => { c = null; show(); $("who").selectedIndex = -1; $("go").disabled = true; $("name").focus(); };
+$("role").onsubmit = attempt(async () => {
+  const d = { name: $("name").value.trim(), voice: $("voice").value, persona: $("persona").value.trim() };
+  const n = await api("/api/characters" + (c ? "/" + c.id : ""), d);
+  if (c) update(n); else { chars.push(n); c = n; }
+  localStorage.setItem("talkWho", c.id); show(); $("state").textContent = "Saved.";
+});
+twice($("delRole"), "Delete for good?", async () => { await api("/api/characters/" + c.id, undefined, "DELETE"); chars = await api("/api/characters"); c = chars[0] ?? null; show(); });
+twice($("forget"), "Erase memory and chat?", async () => { update(await api(`/api/characters/${c.id}/memory`, { facts: [], keep_messages: false })); show(); });
+
+(async () => {
+  const opts = await api("/api/options"), voices = await api("/api/voices?engine=libra");
+  chars = await api("/api/characters");
+  languageMenus(opts, $("source"), $("target"));
+  $("voice").append(...voices.map(v => new Option(`${v.name}, ${v.gender}`, v.id)));
+  const saved = JSON.parse(localStorage.getItem("talk") || "{}");
+  for (const [k, v] of Object.entries({ source: "en-ru-uk|en", target: "en", ...saved })) if ([...$(k).options].some(o => o.value === v)) $(k).value = v;
+  for (const k of ["source", "target"]) $(k).onchange = () => localStorage.setItem("talk", JSON.stringify({ source: $("source").value, target: $("target").value }));
+  c = chars.find(x => x.id === localStorage.getItem("talkWho")) ?? chars[0] ?? null;
+  show();
+  const nice = m => (/abliterated|uncensored|heretic/i.test(m.id) ? "Uncensored: " : "") + m.id.split("/").pop() + ` (${m.gb} GB)`;
+  $("llm").append(new Option("gemma4:e4b", "gemma4:e4b"));
+  $("llm").onchange = () => localStorage.setItem("talkModel", $("llm").value);
+  if (opts.offline_host) api("/api/models", undefined, "GET").then(ms => {
+    if (!ms.length) return;
+    $("llm").replaceChildren(...ms.map(m => new Option(nice(m), m.id)));
+    const want = localStorage.getItem("talkModel");
+    $("llm").value = ms.some(m => m.id === want) ? want : ms.some(m => m.id === "gemma4:e4b") ? "gemma4:e4b" : ms[0].id;
+  }, e => fail(e.message));
+  if (!opts.offline_host) fail("Talk runs on your Mac. Add its address under Settings on the Dub a video page.");
+})();
+</script>
+</body>
+</html>

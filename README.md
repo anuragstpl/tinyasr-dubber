@@ -12,7 +12,10 @@ Dubs a short video into another language, with a different voice and emotion for
 
 You can review and change the characters, voices, emotions and translations before creating the dub. Lip movements are not changed.
 
-**Status:** early version. It has been tested on Windows with stand-ins for Claude and ElevenLabs, not yet with the real services.
+**Offline mode** replaces Claude with Gemma 4 and ElevenLabs with Libra-TTS or Maya2, all free and running on an Apple silicon Mac.
+You can also mix them, for example Claude for the translation and Libra for the voices.
+
+**Status:** early version, run on Windows with an M4 Mac mini for offline mode.
 
 ## Set up
 
@@ -42,18 +45,62 @@ Then download three models from [sherpa-onnx](https://github.com/k2-fsa/sherpa-o
     .venv\Scripts\python -m dubber      # Windows
     .venv/bin/python -m dubber          # Linux, macOS
 
-Open http://127.0.0.1:8770, add the Anthropic and ElevenLabs keys under **API keys**, and choose a video. Both services charge for use, so
-start with a short clip.
+Open http://127.0.0.1:8770, add the Anthropic and ElevenLabs keys under **Settings**, and choose a video. Both services charge for use, so
+start with a short clip. For offline mode you need no keys, only the Mac below.
 
 Keys are saved unencrypted in `settings.json`, which Git ignores. The environment variables `ANTHROPIC_API_KEY` and `ELEVENLABS_API_KEY`
 win over it. Each video has a folder in `projects/`; delete the folder to remove it.
+
+## Offline mode
+
+On an Apple silicon Mac with 16 GB of memory or more (about 18 GB of downloads), with [uv](https://docs.astral.sh/uv/) and
+[Ollama](https://ollama.com) installed:
+
+    ollama pull gemma4:e4b
+    mkdir -p ~/dubber-voices && cd ~/dubber-voices
+    uv venv --python 3.12 .venv
+    uv pip install --python .venv/bin/python "mlx-audio[tts] @ git+https://github.com/Blaizzy/mlx-audio@d843eec455e89d62e08f2df05f50e54c6cf63408"
+    .venv/bin/python -c "from mlx_audio.tts.utils import load; load('Ekam/Libra-TTS'); load('maya-research/maya2-native')"
+
+If the app runs on another computer, turn on **Remote Login** on the Mac and set up an SSH key, so that `ssh name@mac-address` works
+without a password. Then enter `name@mac-address` under **Settings** and press **Check the Mac**. If the app runs on the Mac itself,
+leave the address empty.
+
+- The characters come from the voices: one per speaker, man or woman by pitch. Claude also uses the pictures and the dialogue.
+- Gemma makes more translation mistakes than Claude. Read every line before you publish.
+- Libra has 8 voices and 12 speaking styles. Maya2 has 20 Indian voices, is slower, and ignores the emotion.
+
+## Live translation
+
+Open **Live translation** in the menu, choose the languages, press **Start** and speak. TinyASR listens on this computer; Gemma translates
+and Libra speaks on the Mac, so it needs the offline mode set up above. Nothing is recorded or saved. Use headphones.
+
+Gemma translates while you are still speaking, and Libra's sound is played as it is made. In tests with clear speech, English and Korean to
+Hindi, the Hindi voice started about 0.8 to 1.8 s after the speaker stopped. Without pauses it falls further behind, because the translation
+takes as long to say as the original.
+
+- **Fast** speaks phrase by phrase and can cut a sentence in two. **Accurate** waits until TinyASR is sure that the sentence is over.
+- Free memory on the Mac matters: with 16 GB, close other large apps.
+
+## Talk
+
+Open **Talk** in the menu, choose a character and press **Start**, then speak or type. The character answers aloud, stays in its role and
+remembers you the next time. Talk over it to interrupt. You can write your own characters, and see or erase what each one remembers. All of
+it is kept unencrypted in `talks/` on this computer.
+
+**Model** lists the language models that Ollama has on the Mac. Gemma 4 has its maker's safety limits. An uncensored one can be added with
+`ollama pull huihui_ai/gemma-4-abliterated:E4b-qat` (6.3 GB). It hardly ever refuses, so its answers can be offensive, wrong or unsafe to act on.
 
 ## Test
 
 Without keys or cost (Windows with PowerShell 7 and the Hindi voices):
 
     .venv\Scripts\python tests\test_app.py
+    .venv\Scripts\python tests\test_offline.py      # offline mode, on any system
+    .venv\Scripts\python tests\test_live.py         # live translation, on any system
+    .venv\Scripts\python tests\test_talk.py         # Talk, on any system
 
 ## Credits
 
-`dubber/asr_models.json` is generated from the model list in TinyASR (Apache 2.0). The models keep their own licenses.
+`dubber/asr_models.json` is generated from the model list in TinyASR (Apache 2.0). The voice samples in
+`static/voices` were made with Libra-TTS and Maya2 (both Apache 2.0). The models keep their own licenses.

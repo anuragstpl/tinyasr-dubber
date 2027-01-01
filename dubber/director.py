@@ -102,7 +102,7 @@ def direct(lines: list[dict], frames: dict[int, bytes], source: str, target: str
                 if final or attempt == 2:
                     raise e if isinstance(e, DirectorError) else DirectorError("Claude's answer was not usable. Try again.")
     except anthropic.AuthenticationError:
-        raise DirectorError("The Anthropic API key was rejected. Check it under API keys.")
+        raise DirectorError("The Anthropic API key was rejected. Check it under Settings.")
     except anthropic.PermissionDeniedError as e:
         raise DirectorError(f"Anthropic refused access: {e.message}")
     except anthropic.RateLimitError:
@@ -114,4 +114,4 @@ def direct(lines: list[dict], frames: dict[int, bytes], source: str, target: str
     except TypeError as e:  # how the SDK reports that it found no credentials
         if "authentication" not in str(e):
             raise
-        raise DirectorError("No Anthropic API key found. Add one under API keys.")
+        raise DirectorError("No Anthropic API key found. Add one under Settings.")

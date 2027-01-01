@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live translation - Dubber</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+.pair { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+.pair p { margin: 0; overflow-wrap: anywhere; } .pair .to { font-size: 19px; } .now p { color: var(--soft); }
+.pair .soft { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 720px) { .pair { grid-template-columns: 1fr; gap: 4px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Dubber</h1>
+    <nav aria-label="Pages"><a href="/">Dub a video</a><a href="/live" aria-current="page">Live translation</a><a href="/talk">Talk</a></nav>
+  </header>
+  <p id="error" class="bad" role="alert" hidden></p>
+  <section>
+    <h2>Speak, and hear it in another language</h2>
+    <div class="grid" id="choices">
+      <label>You speak <select id="source"></select></label>
+      <label>Translate into <select id="target"></select></label>
+      <label>Voice <select id="voice"></select></label>
+      <label>Speed <select id="fast"><option value="1">Fast: phrase by phrase</option><option value="">Accurate: whole sentences</option></select></label>
+    </div>
+    <div class="row">
+      <button id="go" class="main">Start</button>
+      <label class="row" style="gap:6px"><input type="checkbox" id="aloud" checked> Speak the translation</label>
+      <div id="level" aria-hidden="true" hidden><i></i></div>
+      <span id="state" class="soft" role="status"></span>
+    </div>
+    <p class="soft">Use headphones, or the microphone will hear the translation. Everything runs on this computer and your Mac; nothing is recorded or saved.
+      The translation can be wrong, above all in Fast mode.</p>
+  </section>
+  <section id="talk" hidden>
+    <div class="pair now" id="now"><p class="from"></p><p class="to"></p><span class="soft"></span></div>
+    <div id="done"></div>
+  </section>
+</main>
+<script src="/voice.js"></script>
+<script>
+const $ = i => document.getElementById(i);
+let ws, opts;
+const fail = t => { $("error").textContent = t; $("error").hidden = !t; };
+
+function listening(on, text) {
+  $("state").textContent = text;
+  $("go").textContent = on ? "Stop" : "Start";
+  $("level").hidden = !on;
+  for (const e of [...$("choices").querySelectorAll("select"), $("aloud")]) e.disabled = on;
+}
+
+function end(text = "") {
+  voice.close();
+  listening(false, text);
+  $("go").disabled = false;
+}
+
+function row(id) {
+  let r = $("p" + id);
+  if (!r) {
+    r = document.createElement("div"); r.className = "pair"; r.id = "p" + id;
+    r.innerHTML = '<p class="from"></p><p class="to"></p><span class="soft"></span>';
+    $("done").prepend(r);
+  }
+  return r.children;
+}
+
+async function start() {
+  fail(""); $("go").disabled = true;
+  const problem = await voice.open();
+  if (problem) { fail(problem); return end(); }
+  listening(true, "Loading the models on your Mac. This can take up to 20 seconds.");
+  const [model, source] = $("source").value.split("|");
+  let failed = false, ready = false;
+  ws = new WebSocket(`ws://${location.host}/api/live`); ws.binaryType = "arraybuffer";
+  ws.onopen = () => ws.send(JSON.stringify({ model, source, target: $("target").value, voice: $("voice").value, fast: !!$("fast").value, aloud: $("aloud").checked }));
+  ws.onclose = () => { if (!failed && !ready) fail("The connection to the app was lost. Check that it is still running."); end(ready && !failed ? "Stopped." : ""); };
+  ws.onmessage = async ({ data }) => {
+    if (data instanceof ArrayBuffer) return voice.play(data);
+    const m = JSON.parse(data), now = $("now").children;
+    if (m.type === "error") { failed = true; fail(m.text); }
+    else if (m.type === "ready") {
+      ready = true;
+      if (!voice.mic) return;
+      $("done").replaceChildren(); now[0].textContent = now[1].textContent = ""; $("talk").hidden = false;
+      await voice.listen(ws, $("level").firstElementChild);
+      $("go").disabled = false; listening(true, "Listening. Speak now.");
+    }
+    else if (m.type === "hearing") { now[0].textContent = m.text; if (!m.text) now[1].textContent = ""; }
+    else if (m.type === "guess") { if (now[0].textContent) now[1].textContent = m.text; }
+    else if (m.type === "heard") row(m.id)[0].textContent = m.text;
+    else if (m.type === "translated") row(m.id)[1].textContent = m.text;
+    else if (m.type === "delay") row(m.id)[2].textContent = m.seconds.toFixed(1) + " s";
+  };
+}
+
+$("go").onclick = () => {
+  if (!voice.ear) return start();
+  voice.mute();
+  $("go").disabled = true; $("state").textContent = "Finishing the last sentence.";
+  ws.send("stop");
+};
+
+(async () => {
+  opts = await (await fetch("/api/options")).json();
+  const voices = await (await fetch("/api/voices?engine=libra")).json();
+  languageMenus(opts, $("source"), $("target"));
+  $("voice").append(...voices.map(v => new Option(`${v.name}, ${v.gender}`, v.id)));
+  const saved = JSON.parse(localStorage.getItem("live") || "{}");
+  for (const [k, v] of Object.entries({ source: "en-ru-uk|en", target: "hi", ...saved })) if ([...$(k).options].some(o => o.value === v)) $(k).value = v;
+  $("choices").onchange = () => localStorage.setItem("live", JSON.stringify(Object.fromEntries(["source", "target", "voice", "fast"].map(k => [k, $(k).value]))));
+  if (!opts.offline_host) fail("Live translation runs on your Mac. Add its address under Settings on the Dub a video page.");
+})();
+</script>
+</body>
+</html>
