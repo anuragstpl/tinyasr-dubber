@@ -4,6 +4,7 @@ import tempfile
 import time
 from pathlib import Path
 
+sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles may not be able to print Hindi
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import fake_services as fake  # noqa: E402
