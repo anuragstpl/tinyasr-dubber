@@ -105,3 +105,7 @@ Without keys or cost (Windows with PowerShell 7 and the Hindi voices):
 
 `dubber/asr_models.json` is generated from the model list in TinyASR (Apache 2.0). The voice samples in
 `static/voices` were made with Libra-TTS and Maya2 (both Apache 2.0). The models keep their own licenses.
+
+## License
+
+Copyright 2027 anuragstpl. Licensed under the [Apache License 2.0](LICENSE).
