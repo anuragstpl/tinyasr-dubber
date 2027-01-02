@@ -85,7 +85,8 @@ takes as long to say as the original.
 ## Talk
 
 Open **Talk** in the menu, choose a character and press **Start**, then speak or type. The character answers aloud, stays in its role and
-remembers you the next time. Talk over it to interrupt. You can write your own characters, and see or erase what each one remembers. All of
+remembers you the next time. Talk over it to interrupt. Its voice changes
+feeling from sentence to sentence, and can laugh, sigh or gasp. **Answers** chooses detailed or short ones. You can write your own characters, and see or erase what each one remembers. All of
 it is kept unencrypted in `talks/` on this computer.
 
 **Model** lists the language models that Ollama has on the Mac. Gemma 4 has its maker's safety limits. An uncensored one can be added with

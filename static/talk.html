@@ -6,23 +6,26 @@
 <title>Talk - Dubber</title>
 <link rel="stylesheet" href="/style.css">
 <style>
-.cols { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; align-items: start; }
-#chat { height: 46vh; min-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
-.say { max-width: 80%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; overflow-wrap: anywhere; }
-.say.me { align-self: flex-end; background: var(--bg); } .say.cut { opacity: .6; } .say p { margin: 0; }
+.cols { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+#chat { height: 50vh; min-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; margin: -6px -8px 14px; padding: 6px 8px; }
+#chat:empty::after { content: "Choose a character and press Start."; margin: auto; color: var(--soft); }
+.say { max-width: 82%; align-self: flex-start; background: var(--field); border: 1px solid var(--line); border-radius: 4px 16px 16px 16px; padding: 11px 15px; overflow-wrap: anywhere; }
+.say.me { align-self: flex-end; background: var(--tint); border-color: transparent; border-radius: 16px 4px 16px 16px; } .say.cut { opacity: .6; } .say p { margin: 0; }
 #hearing { color: var(--soft); min-height: 1.5em; margin: 0 0 10px; }
 #typed { flex: 1; } #facts { list-style: none; margin: 0 0 12px; padding: 0; }
 #facts li { display: flex; gap: 8px; justify-content: space-between; align-items: start; border-top: 1px solid var(--line); padding: 7px 0; }
-#facts button { padding: 1px 8px; }
+#facts button { padding: 2px 10px; min-height: 32px; font-size: 13.5px; }
 @media (max-width: 820px) { .cols { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
+<header class="bar">
+  <a class="brand" href="/"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M3 11v8M9 5v20M15 9v12M21 3v24M27 11v8" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>Dubber</a>
+  <nav aria-label="Pages"><a href="/">Dub a video</a><a href="/live">Live translation</a><a href="/talk" aria-current="page">Talk</a></nav>
+  <a class="button quiet" href="/#videos"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="4" width="7.5" height="7" rx="1.5"/><rect x="3" y="14" width="7.5" height="6" rx="1.5"/><rect x="13.5" y="14" width="7.5" height="6" rx="1.5"/></svg><span>My videos</span></a><a class="button quiet" href="/#settings" aria-label="Settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></a>
+</header>
 <main>
-  <header>
-    <h1>Dubber</h1>
-    <nav aria-label="Pages"><a href="/">Dub a video</a><a href="/live">Live translation</a><a href="/talk" aria-current="page">Talk</a></nav>
-  </header>
+  <header class="top"><div><h1>Talk</h1><p>Speak or type with a character who remembers you.</p></div></header>
   <p id="error" class="bad" role="alert" hidden></p>
   <section>
     <div class="grid" id="choices">
@@ -30,6 +33,7 @@
       <label>You speak <select id="source"></select></label>
       <label>Answers in <select id="target"></select></label>
       <label>Model <select id="llm"></select></label>
+      <label>Answers <select id="long"><option value="1">Detailed</option><option value="">Short</option></select></label>
     </div>
     <div class="row">
       <button id="go" class="main">Start</button>
@@ -145,7 +149,7 @@ async function start() {
   const [model, source] = $("source").value.split("|");
   let failed = false, ready = false;
   ws = new WebSocket(`ws://${location.host}/api/talk`); ws.binaryType = "arraybuffer";
-  ws.onopen = () => ws.send(JSON.stringify({ character: c.id, model, source, target: $("target").value, aloud: $("aloud").checked, llm: $("llm").value }));
+  ws.onopen = () => ws.send(JSON.stringify({ character: c.id, model, source, target: $("target").value, aloud: $("aloud").checked, llm: $("llm").value, detailed: !!$("long").value }));
   ws.onclose = () => { if (!failed && !ready) fail("The connection to the app was lost. Check that it is still running."); end(ready && !failed ? "Stopped." : ""); };
   ws.onmessage = async ({ data }) => {
     if (data instanceof ArrayBuffer) return voice.play(data);
@@ -160,8 +164,8 @@ async function start() {
     }
     else if (m.type === "hearing") $("hearing").textContent = m.text;
     else if (m.type === "heard") bubble(m.text, true, "n" + m.id);
-    else if (m.type === "answer") { voice.last = bubble(m.text, false, "n" + m.id); }
-    else if (m.type === "delay") { if ($("an" + m.id)) bubble(null, false, "n" + m.id, m.seconds.toFixed(1) + " s"); }
+    else if (m.type === "answer") { voice.last = bubble(m.text, false, "n" + m.id); voice.last.moods = m.moods.join(", "); voice.last.lastChild.textContent = [voice.last.moods, voice.last.wait].filter(Boolean).join(" · "); }
+    else if (m.type === "delay") { const b = $("an" + m.id); if (b) { b.wait = m.seconds.toFixed(1) + " s"; b.lastChild.textContent = [b.moods, b.wait].filter(Boolean).join(" · "); } }
     else if (m.type === "hush") { voice.hush(); voice.last?.classList.add("cut"); }
     else if (m.type === "remembering") $("state").textContent = "Saving what to remember.";
     else if (m.type === "memory") { c.facts = m.facts; facts(); }
@@ -201,13 +205,15 @@ twice($("forget"), "Erase memory and chat?", async () => { update(await api(`/ap
   const nice = m => (/abliterated|uncensored|heretic/i.test(m.id) ? "Uncensored: " : "") + m.id.split("/").pop() + ` (${m.gb} GB)`;
   $("llm").append(new Option("gemma4:e4b", "gemma4:e4b"));
   $("llm").onchange = () => localStorage.setItem("talkModel", $("llm").value);
+  $("long").value = localStorage.getItem("talkLong") ?? "1";
+  $("long").onchange = () => localStorage.setItem("talkLong", $("long").value);
   if (opts.offline_host) api("/api/models", undefined, "GET").then(ms => {
     if (!ms.length) return;
     $("llm").replaceChildren(...ms.map(m => new Option(nice(m), m.id)));
     const want = localStorage.getItem("talkModel");
     $("llm").value = ms.some(m => m.id === want) ? want : ms.some(m => m.id === "gemma4:e4b") ? "gemma4:e4b" : ms[0].id;
   }, e => fail(e.message));
-  if (!opts.offline_host) fail("Talk runs on your Mac. Add its address under Settings on the Dub a video page.");
+  if (!opts.offline_host) fail("Talk runs on your Mac. Add its address under Settings.");
 })();
 </script>
 </body>

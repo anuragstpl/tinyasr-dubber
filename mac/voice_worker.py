@@ -25,7 +25,7 @@ reply({"ready": True})
 for request in sys.stdin:
     try:
         q = json.loads(request)
-        extra = {"seed": 0} | ({"style": q["style"]} if q["style"] else {}) if engine == "libra" else {}
+        extra = {"seed": q.get("seed", 0)} | ({"style": q["style"]} if q["style"] else {}) if engine == "libra" else {}
         if q.get("stream"):  # live translation: send the sound in pieces while it is being made
             for p in model.generate(text=q["text"], voice=q["voice"], lang_code=q["lang"], stream=True,
                                     streaming_interval=0.25, **(extra | ({"style": q["style"] or "calm", "pace": "fast"} if q.get("fast") else {}))):

@@ -7,49 +7,46 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<main>
-  <header>
-    <h1>Dubber</h1>
-    <nav aria-label="Pages"><a href="/" aria-current="page">Dub a video</a><a href="/live">Live translation</a><a href="/talk">Talk</a></nav>
-    <select id="projects" aria-label="Open a project" style="width:auto;max-width:320px"></select>
-    <button id="openSettings">Settings</button>
-  </header>
-  <p id="error" class="bad" role="alert" hidden></p>
-
-  <section id="settings" hidden>
-    <h2>Settings</h2>
-    <div class="grid">
-      <label>Anthropic (characters, emotion, translation) <span id="s_ANTHROPIC_API_KEY"></span>
-        <input type="password" id="ANTHROPIC_API_KEY" autocomplete="off"></label>
-      <label>ElevenLabs (voices) <span id="s_ELEVENLABS_API_KEY"></span>
-        <input type="password" id="ELEVENLABS_API_KEY" autocomplete="off"></label>
-      <label>Your Mac, for offline mode <input id="OFFLINE_HOST" autocomplete="off" spellcheck="false" placeholder="name@192.168.1.20"></label>
-    </div>
-    <div class="row"><button id="saveSettings" class="main">Save</button><button id="checkMac">Check the Mac</button>
-      <span class="soft">Keys are saved unencrypted in settings.json on this computer. Leave a key box empty to keep its current key.</span></div>
-    <p id="macState" role="status" hidden></p>
-  </section>
-
+<header class="bar">
+  <a class="brand" href="/"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M3 11v8M9 5v20M15 9v12M21 3v24M27 11v8" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>Dubber</a>
+  <nav aria-label="Pages"><a href="/" aria-current="page">Dub a video</a><a href="/live">Live translation</a><a href="/talk">Talk</a></nav>
+  <button id="newVideo" class="quiet" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New video</span></button><button id="openLibrary" class="quiet" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="4" width="7.5" height="7" rx="1.5"/><rect x="3" y="14" width="7.5" height="6" rx="1.5"/><rect x="13.5" y="14" width="7.5" height="6" rx="1.5"/></svg><span>My videos</span><b class="count" id="count" hidden></b></button><button id="openSettings" class="quiet" aria-label="Settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+</header>
+<p id="error" class="bad" role="alert" hidden></p>
+<main class="wide">
   <section id="drop">
-    <h2>Choose a video to dub</h2>
-    <p class="soft">Drop it here, or pick a file. Works best with clips of a few minutes.</p>
-    <input type="file" id="file" accept="video/*,.mkv" aria-label="Video file">
-    <div id="up" hidden><progress id="upbar" max="100"></progress></div>
+    <div id="wall" aria-hidden="true"></div>
+    <div class="pick">
+      <h1>Every film, in your language</h1>
+      <p>Choose a short video. Each character gets a voice of their own, with feeling.</p>
+      <div id="dropzone">
+        <input type="file" id="file" accept="video/*,.mkv"><label for="file" class="button main big"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Choose a video</label>
+        <span>or drop it anywhere here</span>
+      </div>
+      <div id="up" hidden><p>Uploading <b id="upname"></b></p><progress id="upbar" max="100" aria-label="Upload"></progress></div>
+    </div>
   </section>
 
   <div id="project" hidden>
-    <section>
-      <h2 id="name"></h2>
-      <div class="videos">
-        <div><div class="soft">Original</div><video id="src" controls preload="metadata"></video></div>
-        <div id="outbox" hidden><div class="soft">Dubbed</div><video id="out" controls preload="metadata"></video></div>
+    <div class="billboard">
+      <div class="backdrop" id="backdrop"></div>
+      <div class="screen" id="screen">
+        <video id="out" controls preload="metadata" hidden></video>
+        <video id="src" controls preload="metadata"></video>
+        <div class="ring" aria-hidden="true"></div>
       </div>
-      <div id="busy" hidden><div id="step"></div><progress id="bar" max="100"></progress></div>
-      <a id="download" class="button" hidden>Download dubbed video</a>
-    </section>
-
-    <section>
-      <h2>1. Transcribe and translate</h2>
+      <div class="info">
+        <h1 id="name"></h1>
+        <p class="meta" id="meta"></p>
+        <div class="switch" id="outbox" role="group" aria-label="Which version to watch" hidden>
+          <button id="seeOut" aria-pressed="true">Dubbed</button><button id="seeSrc" aria-pressed="false">Original</button></div>
+        <a id="download" class="button white" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Download</a>
+        <div id="busy" hidden><div id="step"></div><progress id="bar" max="100" aria-label="Progress"></progress></div>
+      </div>
+    </div>
+    <div class="steps">
+    <section><details id="setup" open>
+      <summary><h2 class="step" data-n="1" id="h1">Transcribe and translate</h2></summary>
       <div class="grid">
         <label>Language spoken in the video <select id="source"></select></label>
         <label>Dub into <select id="target"></select></label>
@@ -62,26 +59,52 @@
       <p class="bad" id="cant" hidden></p>
       <p class="warn" id="noMac" hidden>Offline mode needs your Mac's address. Add it under Settings.</p>
       <button id="analyze" class="main">Transcribe and translate</button>
-    </section>
+    </details>    </section>
 
     <section id="script" hidden>
-      <h2>2. Check characters and lines</h2>
+      <h2 class="step" data-n="2">Check characters and lines</h2>
       <div id="chars" class="grid"></div>
       <div id="lines"></div>
     </section>
 
     <section id="make" hidden>
-      <h2>3. Create the dubbed video</h2>
-      <label class="row" style="color:inherit"><input type="checkbox" id="keep" checked> Keep original laughs, gasps and songs between lines</label>
+      <h2 class="step" data-n="3" id="h3">Create the dubbed video</h2>
+      <label class="row" ><input type="checkbox" id="keep" checked> Keep original laughs, gasps and songs between lines</label>
       <p class="soft" id="cost"></p>
       <button id="dub" class="main">Create dubbed video</button>
     </section>
+    </div>
   </div>
 </main>
+
+<div id="loading" role="status" hidden><div class="backdrop"></div><div class="ring"></div><p></p></div>
+
+<dialog id="library" aria-labelledby="libTitle">
+  <header><h2 id="libTitle">My videos</h2><input type="search" id="find" placeholder="Search by name" aria-label="Search videos"><button class="close" aria-label="Close" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div class="body">
+    <div id="featured"></div>
+    <div id="shelf"></div><p id="none" class="soft" hidden></p>
+  </div>
+</dialog>
+
+<dialog id="settings" aria-labelledby="setTitle">
+  <header><h2 id="setTitle">Settings</h2><button class="close" aria-label="Close" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div class="body">
+    <label>Anthropic key: characters, emotion, translation <span id="s_ANTHROPIC_API_KEY"></span>
+      <input type="password" id="ANTHROPIC_API_KEY" autocomplete="off"></label>
+    <label>ElevenLabs key: voices <span id="s_ELEVENLABS_API_KEY"></span>
+      <input type="password" id="ELEVENLABS_API_KEY" autocomplete="off"></label>
+    <label>Your Mac, for offline mode, Live translation and Talk
+      <input id="OFFLINE_HOST" autocomplete="off" spellcheck="false" placeholder="name@192.168.1.20"></label>
+    <div class="row"><button id="saveSettings" class="main">Save</button><button id="checkMac">Check the Mac</button></div>
+    <p id="macState" role="status" hidden></p>
+    <p class="soft">Keys are saved unencrypted in settings.json on this computer. Leave a key box empty to keep its current key.</p>
+  </div>
+</dialog>
 <script>
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-let P = null, voices = [], opts, timer, saving = Promise.resolve(), saveTimer;
+let P = null, shown = null, voices = [], opts, timer, saving = Promise.resolve(), saveTimer;
 const names = new Intl.DisplayNames(["en"], { type: "language" });
 const langName = c => { const b = c.split(/[-_]/)[0]; let n = b; try { n = names.of(b); } catch {} return b === c ? n : `${n} (${c})`; };
 const fail = e => { $("error").textContent = e ? (e.message || e) : ""; $("error").hidden = !e; if (e) $("error").scrollIntoView({ block: "nearest" }); };
@@ -111,14 +134,98 @@ function where() {
   $("noMac").hidden = !mac;
 }
 
+const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+const length = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
+const state = p => ["queued", "running"].includes(p.status) ? ["In progress", ""] : p.status === "error" ? ["Stopped", "err"] : p.dubbed || p.status === "done" ? ["Dubbed", "good"]
+  : p.scripted || p.status === "ready" ? ["Script ready", ""] : ["Not started", ""];
+let all = [];
 async function listProjects() {
-  const ps = await api("projects");
-  $("projects").replaceChildren(el("option", { value: "", textContent: "New video" }), ...ps.map(p => el("option", { value: p.id, textContent: p.name })));
-  $("projects").value = P ? P.id : "";
+  all = await api("projects");
+  $("count").textContent = all.length; $("count").hidden = !all.length;
+  if ($("library").open) shelf();
+  if (!P) wall();
 }
+const pair = p => p.source_lang && p.target_lang ? `${langName(p.source_lang)} to ${opts.targets[p.target_lang] || langName(p.target_lang)}` : "";
+const still = id => `/api/projects/${id}/thumb`;
+const pick = id => guard(async () => { $("library").close(); await leave(id); });
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** A silent moving preview over a picture. Only one plays at a time, to spare memory. */
+let preview;
+function stopPreview() { clearTimeout(stopPreview.t); if (preview) { preview.removeAttribute("src"); preview.load(); preview.remove(); preview = null; } }
+function startPreview(box, p, wait) {
+  stopPreview(); if (calm) return;
+  stopPreview.t = setTimeout(() => {
+    const v = preview = el("video", { muted: true, loop: true, playsInline: true, className: "moving", src: `/api/projects/${p.id}/${p.dubbed ? "output" : "source"}#t=2` });
+    v.onplaying = () => v.classList.add("on");
+    box.append(v); v.play().catch(() => {});
+  }, wait);
+}
+function picture(p) {
+  const pic = el("div", { className: "pic wait" }), done = () => pic.classList.remove("wait");
+  pic.append(el("img", { src: still(p.id), alt: "", loading: "lazy", onload: done, onerror() { this.remove(); done(); } }));
+  return pic;
+}
+function card(p) {
+  const [word, kind] = state(p), pic = picture(p);
+  if (p.duration) pic.append(el("span", { className: "len", textContent: length(p.duration) }));
+  const b = el("button", { className: "card", onclick: pick(p.id), onmouseenter: () => startPreview(pic, p, 500), onmouseleave: () => feature(p) }, pic,
+    el("div", { className: "text" }, el("strong", { textContent: p.name, title: p.name }),
+      el("span", { className: "soft" }, el("b", { className: "tag " + kind, textContent: word }), " " + day.format(p.created * 1000))));
+  if (P?.id === p.id) b.setAttribute("aria-current", "true");
+  return b;
+}
+/** The large picture on top: the video last pointed at. */
+function feature(p) {
+  if ($("featured").dataset.id !== p.id) {
+    $("featured").dataset.id = p.id;
+    $("featured").replaceChildren(picture(p), el("div", { className: "about" }, el("h3", { textContent: p.name }),
+      el("p", { className: "meta", textContent: [state(p)[0], pair(p), p.duration && length(p.duration)].filter(Boolean).join("  ·  ") }),
+      el("button", { className: "white", innerHTML: '<svg class="i solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>Open', onclick: pick(p.id) })));
+  }
+  startPreview($("featured").firstChild, p, 900);
+}
+function row(title, ps) {
+  const track = el("div", { className: "track" }, ...ps.map(card));
+  const go = (d, label) => el("button", { className: "go " + label, ariaLabel: `Scroll ${label}`, textContent: d < 0 ? "‹" : "›", onclick: () => track.scrollBy({ left: d * track.clientWidth * .8, behavior: calm ? "auto" : "smooth" }) });
+  const box = el("div", { className: "shelfrow" }, el("h3", { textContent: title }), go(-1, "left"), track, go(1, "right"));
+  const edges = () => { box.classList.toggle("more", track.scrollLeft + track.clientWidth < track.scrollWidth - 30); box.classList.toggle("less", track.scrollLeft > 30); };
+  track.onscroll = edges; requestAnimationFrame(edges);
+  return box;
+}
+function shelf() {
+  const q = $("find").value.trim().toLowerCase(), ps = all.filter(p => p.name.toLowerCase().includes(q));
+  stopPreview();
+  $("none").hidden = ps.length > 0;
+  $("none").textContent = all.length ? "No video has that name." : "Nothing here yet. Videos you add are kept here.";
+  $("featured").hidden = !!q || !ps.length;
+  if (q) return $("shelf").replaceChildren(el("div", { className: "results" }, ...ps.map(card)));
+  const pairs = Map.groupBy(ps.filter(pair), pair), open = ps.filter(p => !p.dubbed);
+  $("shelf").replaceChildren(...ps.length ? [row("Recently added", ps)] : [], ...open.length && open.length < ps.length ? [row("Not finished", open)] : [],
+    ...pairs.size > 1 ? [...pairs].map(([t, x]) => row(t, x)) : []);
+  if (ps.length) { delete $("featured").dataset.id; feature(ps.find(p => p.id === P?.id) ?? ps[0]); }
+}
+/** The start page's wall of posters, from the user's own videos. */
+function wall() {
+  const n = 24, tiles = Array.from({ length: n }, (_, i) => all.length ? picture(all[(i * 3 + Math.floor(i / 6)) % all.length]) : el("div", { className: "pic" }));
+  $("wall").replaceChildren(...tiles);
+}
+function loading(p) {
+  const l = $("loading"); l.hidden = !p; if (!p) return;
+  l.firstChild.style.backgroundImage = `url(${still(p.id)})`; l.lastChild.textContent = p.name;
+}
+/** Shows the dubbed or the original picture, at the same moment. */
+function see(which) {
+  const to = $(which), from = $(which === "out" ? "src" : "out");
+  if (to.hidden) { const play = !from.paused; from.pause(); to.currentTime = from.currentTime || 0; if (play) to.play(); }
+  to.hidden = false; from.hidden = true;
+  $("seeOut").setAttribute("aria-pressed", which === "out"); $("seeSrc").setAttribute("aria-pressed", which === "src");
+  $("screen").classList.toggle("wait", to.readyState < 2 && !to.error);
+}
+/** Opens another project, or none, after saving the edits to this one. */
+async function leave(id) { if (P?.lines.length && !["queued", "running"].includes(P.status)) await save(); await open(id); scrollTo(0, 0); }
 
 function upload(file) {
-  fail(); $("up").hidden = false; $("file").disabled = true;
+  fail(); $("up").hidden = false; $("upname").textContent = file.name; $("file").disabled = true;
   const x = new XMLHttpRequest();
   x.open("PUT", "/api/projects?name=" + encodeURIComponent(file.name));
   x.upload.onprogress = e => { if (e.lengthComputable) $("upbar").value = 100 * e.loaded / e.total; };
@@ -133,12 +240,18 @@ function upload(file) {
 
 async function open(id) {
   clearTimeout(timer);
-  P = id ? await api("projects/" + id) : null;
-  $("drop").hidden = !!P; $("project").hidden = !P;
-  await listProjects();
+  const known = id && (all.find(p => p.id === id) || { id, name: "" });
+  loading(known);
+  try { P = id ? await api("projects/" + id) : null; } catch (e) { loading(); throw e; }
+  $("drop").hidden = !!P; $("project").hidden = $("newVideo").hidden = !P;
+  for (const v of ["src", "out"]) { $(v).pause(); $(v).removeAttribute("src"); $(v).load(); $(v).poster = P ? still(id) : ""; }
+  await listProjects().catch(e => { loading(); throw e; });
   if (!P) return;
-  $("name").textContent = P.name;
+  $("name").textContent = P.name; $("backdrop").style.backgroundImage = `url(${still(id)})`;
   $("src").src = `/api/projects/${id}/source`;
+  see("src"); shown = null;
+  $("setup").open = !P.lines.length;
+  setTimeout(loading, 5000); // never keep the page covered
   $("source").value = P.source_lang ? P.model + "|" + P.source_lang : "en-ru-uk|en";
   $("target").value = P.target_lang || "hi";
   const last = JSON.parse(localStorage.getItem("with") || "null") || (opts.offline_host ? ["gemma", "libra"] : ["claude", "elevenlabs"]);
@@ -157,8 +270,11 @@ function render() {
   const has = P.lines.length > 0;
   $("script").hidden = $("make").hidden = !has || busy;
   $("outbox").hidden = $("download").hidden = !P.output || busy;
-  if (P.output && !busy) {
-    $("out").src = `/api/projects/${P.id}/output?v=${Date.now()}`;
+  $("h1").classList.toggle("done", has && !busy); $("h3").classList.toggle("done", !!P.output && !busy);
+  $("meta").textContent = [state({ ...P, scripted: has, dubbed: !!P.output })[0], pair(P), length(P.info.duration)].filter(Boolean).join("  ·  ");
+  if (!P.output || busy) { see("src"); shown = null; }
+  else if (shown !== P.id) {
+    $("out").src = `/api/projects/${P.id}/output?v=${Date.now()}`; shown = P.id; see("out");
     $("download").href = `/api/projects/${P.id}/output?download=true`;
   }
   if (has && !busy) { renderChars(); renderLines(); cost(); }
@@ -209,17 +325,29 @@ function renderLines() {
     if (l.fit?.over > 0.15) right.append(el("div", { className: "warn", textContent: `Runs ${l.fit.over} s too long even when sped up. Shorten the translation.` }));
     else if (l.fit?.tempo > 1.15) right.append(el("div", { className: "soft", textContent: `Sped up ${l.fit.tempo}× to fit.` }));
     return el("div", { className: "line" },
-      el("button", { className: "time", textContent: t(l.start), title: "Play the original from here", onclick: () => { $("src").currentTime = l.start; $("src").play(); } }),
+      el("button", { className: "time", textContent: t(l.start), title: "Play the original from here", onclick: () => { see("src"); $("src").scrollIntoView({ block: "center" }); $("src").currentTime = l.start; $("src").play(); } }),
       el("div", { textContent: l.text }), right);
   }));
 }
 
-$("openSettings").onclick = () => $("settings").hidden = !$("settings").hidden;
+const settings = () => { $("macState").hidden = true; $("settings").showModal(); };
+$("openSettings").onclick = settings;
+for (const d of document.querySelectorAll("dialog")) {
+  d.querySelector("[data-close]").onclick = () => d.close();
+  d.addEventListener("mousedown", e => { if (e.target === d) d.close(); }); // the backdrop
+}
+$("openLibrary").onclick = guard(async () => { $("find").value = ""; await listProjects(); shelf(); $("library").showModal(); $("library").querySelector(".body").scrollTop = 0; });
+$("find").oninput = shelf;
+$("library").addEventListener("close", stopPreview);
+$("seeOut").onclick = () => see("out"); $("seeSrc").onclick = () => see("src");
+for (const v of ["src", "out"]) for (const e of ["loadeddata", "seeked", "playing", "error"]) $(v).addEventListener(e, () => { if (!$(v).hidden) { $("screen").classList.remove("wait"); loading(); } });
+$("newVideo").onclick = guard(() => leave(null));
 $("saveSettings").onclick = guard(async () => {
+  if (!$("OFFLINE_HOST").value.trim().match(/^([^@\s]+@[^@\s]+)?$/)) { const s = $("macState"); s.hidden = false; s.className = "bad"; s.textContent = "Write the Mac's address as name@192.168.1.20."; return; }
   const b = { OFFLINE_HOST: $("OFFLINE_HOST").value.trim() }; for (const k of Object.keys(opts.keys)) b[k] = $(k).value;
   opts = await api("settings", "POST", b);
   for (const k of Object.keys(opts.keys)) $(k).value = "";
-  showKeys(); where(); $("settings").hidden = true; await loadVoices(); if (P) render();
+  showKeys(); where(); $("settings").close(); await loadVoices(); if (P) render();
 });
 $("checkMac").onclick = guard(async () => {
   const s = $("macState"), b = $("checkMac"); s.hidden = false; s.className = "soft"; s.textContent = "Connecting..."; b.disabled = true;
@@ -235,7 +363,6 @@ for (const k of ["translator", "engine", "target"]) $(k).addEventListener("chang
   if (P?.lines.length) { await save(); P = await api(`projects/${P.id}/engine`, "POST", { engine: $("engine").value }); }
   await loadVoices(); if (P) render();
 }));
-$("projects").onchange = guard(async () => { const id = $("projects").value; if (P?.lines.length && !["queued", "running"].includes(P.status)) await save(); await open(id); });
 $("file").onchange = () => $("file").files[0] && upload($("file").files[0]);
 for (const t of ["dragover", "dragleave", "drop"]) $("drop").addEventListener(t, e => {
   e.preventDefault(); $("drop").classList.toggle("over", t === "dragover");
@@ -256,8 +383,10 @@ guard(async () => {
   $("source").append(...src.map(([value, textContent]) => el("option", { value, textContent })));
   $("target").append(...Object.entries(opts.targets).map(([value, textContent]) => el("option", { value, textContent })));
   showKeys(); $("OFFLINE_HOST").value = opts.offline_host;
-  $("settings").hidden = !!opts.offline_host || Object.values(opts.keys).every(Boolean);
+  if (location.hash === "#settings" || !opts.offline_host && !Object.values(opts.keys).every(Boolean)) settings();
   await listProjects();
+  if (location.hash === "#videos") $("openLibrary").click();
+  history.replaceState(null, "", "/");
 })();
 </script>
 </body>

@@ -6,21 +6,23 @@
 <title>Live translation - Dubber</title>
 <link rel="stylesheet" href="/style.css">
 <style>
-.pair { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
-.pair p { margin: 0; overflow-wrap: anywhere; } .pair .to { font-size: 19px; } .now p { color: var(--soft); }
-.pair .soft { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pair { display: grid; grid-template-columns: 1fr 1.25fr 56px; gap: 20px; padding: 16px 0; border-top: 1px solid var(--line); align-items: baseline; }
+.pair p { margin: 0; overflow-wrap: anywhere; } .pair .from { color: var(--soft); } .pair .to { font-size: 21px; line-height: 1.4; }
+.now { border: 0; background: var(--tint); border-radius: 12px; padding: 18px; margin-bottom: 8px; min-height: 64px; }
+.pair .soft { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 @media (max-width: 720px) { .pair { grid-template-columns: 1fr; gap: 4px; } }
 </style>
 </head>
 <body>
+<header class="bar">
+  <a class="brand" href="/"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M3 11v8M9 5v20M15 9v12M21 3v24M27 11v8" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>Dubber</a>
+  <nav aria-label="Pages"><a href="/">Dub a video</a><a href="/live" aria-current="page">Live translation</a><a href="/talk">Talk</a></nav>
+  <a class="button quiet" href="/#videos"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="4" width="7.5" height="7" rx="1.5"/><rect x="3" y="14" width="7.5" height="6" rx="1.5"/><rect x="13.5" y="14" width="7.5" height="6" rx="1.5"/></svg><span>My videos</span></a><a class="button quiet" href="/#settings" aria-label="Settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></a>
+</header>
 <main>
-  <header>
-    <h1>Dubber</h1>
-    <nav aria-label="Pages"><a href="/">Dub a video</a><a href="/live" aria-current="page">Live translation</a><a href="/talk">Talk</a></nav>
-  </header>
+  <header class="top"><div><h1>Live translation</h1><p>Speak, and hear it in another language a moment later.</p></div></header>
   <p id="error" class="bad" role="alert" hidden></p>
   <section>
-    <h2>Speak, and hear it in another language</h2>
     <div class="grid" id="choices">
       <label>You speak <select id="source"></select></label>
       <label>Translate into <select id="target"></select></label>
@@ -114,7 +116,7 @@ $("go").onclick = () => {
   const saved = JSON.parse(localStorage.getItem("live") || "{}");
   for (const [k, v] of Object.entries({ source: "en-ru-uk|en", target: "hi", ...saved })) if ([...$(k).options].some(o => o.value === v)) $(k).value = v;
   $("choices").onchange = () => localStorage.setItem("live", JSON.stringify(Object.fromEntries(["source", "target", "voice", "fast"].map(k => [k, $(k).value]))));
-  if (!opts.offline_host) fail("Live translation runs on your Mac. Add its address under Settings on the Dub a video page.");
+  if (!opts.offline_host) fail("Live translation runs on your Mac. Add its address under Settings.");
 })();
 </script>
 </body>

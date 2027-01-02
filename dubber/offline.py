@@ -81,7 +81,8 @@ def _command(host: str, *remote: str, options: tuple = ()) -> list[str]:
         if sys.platform != "darwin":
             raise TTSError("Offline mode needs your Mac's address. Add it under Settings.")
         return ["/bin/zsh", "-c", *remote]
-    return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=15", *options, host, *remote]
+    # a signal every second: without it, a Mac on Wi-Fi sometimes stopped sending for up to 15 s in the middle of an answer
+    return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=1", "-o", "ServerAliveCountMax=30", *options, host, *remote]
 
 
 def _unreachable(host: str, detail: str) -> str:
@@ -324,14 +325,14 @@ class Speaker:
             raise TTSError(f"{ENGINES[self.engine]['name']} could not speak a line: {d['error'][:200]}")
         return base64.b64decode(d["wav"])
 
-    def stream(self, text: str, voice: str, lang: str, fast: bool = False, style: str = ""):
+    def stream(self, text: str, voice: str, lang: str, fast: bool = False, style: str = "", seed: int = 0):
         """Yields (16-bit PCM, rate) while the line is being made."""
         with self.lock:
             if not self.p:
                 self._start()
             try:
                 self.p.stdin.write((json.dumps({"text": text, "voice": voice, "lang": lang, "style": style, "stream": True,
-                                                "fast": fast}) + "\n").encode())
+                                                "fast": fast, "seed": seed}) + "\n").encode())
                 self.p.stdin.flush()
             except OSError:
                 pass  # it has stopped: the missing answer says so

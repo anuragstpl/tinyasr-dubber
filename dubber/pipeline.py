@@ -63,7 +63,20 @@ def update(pid: str, **fields) -> dict:
 def list_projects() -> list[dict]:
     ids = [d.name for d in ROOT.glob("*") if (d / "project.json").exists()] if ROOT.exists() else []
     ps = [load(i) for i in ids]
-    return sorted(({k: p[k] for k in ("id", "name", "created", "status")} for p in ps), key=lambda p: -p["created"])
+    return sorted(({k: p[k] for k in ("id", "name", "created", "status")} | {
+        "duration": p["info"]["duration"], "source_lang": p.get("source_lang"), "target_lang": p.get("target_lang"),
+        "scripted": bool(p["lines"]), "dubbed": bool(p["output"])} for p in ps), key=lambda p: -p["created"])
+
+
+def thumbnail(pid: str) -> Path:
+    """A still from early in the video, made once."""
+    f = folder(pid) / "thumb.jpg"
+    if not f.exists():
+        p = load(pid)
+        tmp = f.with_name(f"thumb-{secrets.token_hex(4)}.tmp")
+        tmp.write_bytes(media.frame_jpeg(f.parent / p["source"], min(3, p["info"]["duration"] / 4)))
+        tmp.replace(f)
+    return f
 
 
 def new_folder() -> tuple[str, Path]:

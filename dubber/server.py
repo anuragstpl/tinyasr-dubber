@@ -217,6 +217,7 @@ class TalkStart(BaseModel):
     target: str
     aloud: bool = True
     llm: str = Field(offline.GEMMA, pattern=r"^[A-Za-z0-9._/-]{1,100}:[A-Za-z0-9._-]{1,60}$")
+    detailed: bool = True
 
 
 @app.websocket("/api/talk")
@@ -231,7 +232,7 @@ async def talking(ws: WebSocket):
         return await _refuse(ws, "Unknown language.")
     await _converse(ws, lambda send: talk.Talk(
         c, s.model, s.source, pipeline.TARGETS.get(s.source, s.source), s.target, pipeline.TARGETS[s.target], s.aloud,
-        pipeline.key("OFFLINE_HOST") or "", send, s.llm))
+        pipeline.key("OFFLINE_HOST") or "", send, s.llm, s.detailed))
 
 
 class Character(BaseModel):
@@ -398,6 +399,14 @@ class Dub(BaseModel):
 @app.post("/api/projects/{pid}/dub")
 def dub(pid: str, o: Dub):
     return _start(pid, pipeline.dub, keep_sounds=o.keep_sounds)
+
+
+@app.get("/api/projects/{pid}/thumb")
+def thumb(pid: str):
+    try:
+        return FileResponse(pipeline.thumbnail(pid))
+    except media.MediaError:
+        raise HTTPException(404, "No picture.")
 
 
 @app.get("/api/projects/{pid}/{which}")

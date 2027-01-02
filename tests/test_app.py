@@ -39,6 +39,12 @@ assert c.get("/api/projects/0123456789ab").status_code == 404
 
 p = c.put("/api/projects?name=My clip.mp4", content=(HERE / "sample.mp4").read_bytes()).json()
 pid = p["id"]
+# the library: a picture and the state of each video
+r = c.get(f"/api/projects/{pid}/thumb")
+assert r.headers["content-type"] == "image/jpeg" and r.content[:2] == b"\xff\xd8"
+assert c.get("/api/projects/0123456789ab/thumb").status_code == 404
+entry = c.get("/api/projects").json()[0]
+assert entry["duration"] > 1 and not entry["scripted"] and not entry["dubbed"]
 req = {"model": "en-ru-uk", "source_lang": "en", "target_lang": "hi", "speakers": 0, "notes": "Mary is a child"}
 assert c.post(f"/api/projects/{pid}/analyze", json=req | {"source_lang": "xx"}).status_code == 400
 fake.FAIL["claude_bad_once"] = True  # a line is missing from the first answer: it must ask again

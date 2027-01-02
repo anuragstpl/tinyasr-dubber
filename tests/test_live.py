@@ -42,7 +42,7 @@ live.Live._translate = lambda self, text, keep=lambda: True: f"<{text}>"
 spoken = []
 
 
-def stream(self, text, voice, lang, fast=False, style=""):
+def stream(self, text, voice, lang, fast=False, style="", seed=0):
     spoken.append(text)
     yield (np.sin(np.arange(4800) / 20) * 9000).astype("<i2").tobytes(), 24000
 

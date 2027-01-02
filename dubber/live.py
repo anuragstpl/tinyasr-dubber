@@ -104,7 +104,7 @@ class Live:
 
     def __init__(self, model: str, source: str, source_name: str, target: str, target_name: str, voice: str, fast: bool,
                  aloud: bool, host: str, send):
-        self.llm = offline.GEMMA
+        self.llm, self.ctx = offline.GEMMA, 2048  # Ollama loads the model again when the context size changes
         self.target, self.voice, self.aloud, self.host, self.send = target, voice, aloud, host, send
         woman = any(v["id"] == voice and v["gender"] == "female" for v in offline.voices("libra"))
         self.system = (f"You interpret live speech from {source_name} into {target_name}. Reply with only the translation, in natural "
@@ -158,7 +158,7 @@ class Live:
             finally:
                 self.close()
                 try:  # free the Mac's memory soon, but not at once: the next start is then quick
-                    self.http.post("/api/generate", json={"model": self.llm, "keep_alive": "2m"})
+                    self.http.post("/api/generate", json={"model": self.llm, "keep_alive": "2m", "options": {"num_ctx": self.ctx}})
                 except httpx.HTTPError:
                     pass
                 if self.asr:
@@ -247,7 +247,7 @@ class Live:
 
     def _chat(self, messages: list[dict], format: dict | None = None, **options):
         """Yields Gemma's words as they are written. Stopping early also stops Gemma."""
-        body = {"model": self.llm, "stream": True, "think": False, "keep_alive": "30m", "options": options, "messages": messages}
+        body = {"model": self.llm, "stream": True, "think": False, "keep_alive": "30m", "options": options | {"num_ctx": self.ctx}, "messages": messages}
         try:
             with self.http.stream("POST", "/api/chat", json=body | ({"format": format} if format else {})) as r:
                 if r.status_code != 200:
@@ -276,7 +276,7 @@ class Live:
         for a, b in list(self.past):
             messages += [{"role": "user", "content": a}, {"role": "assistant", "content": b}]
         out = ""
-        for part in self._chat(messages + [{"role": "user", "content": text}], num_ctx=2048, temperature=0, num_predict=300):
+        for part in self._chat(messages + [{"role": "user", "content": text}], temperature=0, num_predict=300):
             if not keep():
                 return None
             out += part
@@ -313,10 +313,10 @@ class Live:
 
     # ---- speaking
 
-    def _sound(self, text: str, style: str = "", fast: bool = False):
+    def _sound(self, text: str, style: str = "", fast: bool = False, seed: int = 0):
         """Yields (samples, rate). The silence that Libra starts with would only add to the delay, so it is cut."""
         quiet = True
-        for pcm, rate in self.speaker.stream(text, self.voice, self.target, fast, style):
+        for pcm, rate in self.speaker.stream(text, self.voice, self.target, fast, style, seed):
             x = np.frombuffer(pcm, "<i2")
             if quiet:
                 loud = np.flatnonzero(np.abs(x.astype(np.int32)) > 500)
